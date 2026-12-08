@@ -5,7 +5,7 @@ Laboratorio 4 de **Estructuras de Datos**: un ratón busca la salida de un laber
 El proyecto incluye:
 
 - Un programa de consola en C++17 con menú, colores, animación paso a paso y estadísticas.
-- Un visualizador web (`docs/index.html`) con el mismo algoritmo, listo para publicarse con GitHub Pages, que muestra la pila en tiempo real.
+- Un visualizador web (`docs/index.html`) con el mismo algoritmo.
 - Pruebas automáticas y compilación continua en Linux y Windows con GitHub Actions.
 
 ![Visualizador web](docs/captura.png)
@@ -112,16 +112,6 @@ Laberintos incluidos en `mazes/`:
 | `varias_salidas.txt` | Salidas en los cuatro lados |
 | `atrapado.txt` | La zona de la izquierda no conecta con ninguna salida |
 
-## Visualizador web
-
-`docs/index.html` es una sola página sin dependencias. Se abre con doble clic o se publica en GitHub Pages:
-
-1. En el repositorio: **Settings > Pages**.
-2. En *Build and deployment* elige **Deploy from a branch**, rama `main` y carpeta `/docs`.
-3. Queda disponible en `https://TU_USUARIO.github.io/NOMBRE_DEL_REPO/`.
-
-Permite elegir los laberintos de ejemplo, pegar uno propio, hacer clic en una celda para poner al ratón, avanzar paso a paso o en automático y ver el contenido de la pila con sus tokens. Atajos: `Espacio` resolver o pausar, `→` un paso, `R` reiniciar.
-
 ## Estructura
 
 ```
@@ -140,26 +130,7 @@ docs/              Visualizador web (GitHub Pages)
 
 ## Pruebas
 
-`tests/pruebas.cpp` comprueba la lista y la pila (incluidas copias y errores), la lectura de archivos con `\r\n`, la detección de salidas en matrices irregulares y que el solucionador coincida con una búsqueda en anchura independiente **desde cada celda libre** del laberinto original, además de que la pila nunca quede con tokens sueltos.
-
 ```bash
 ctest --test-dir build --output-on-failure
 ```
-
-## Cambios respecto a la versión original
-
-- **Lectura en Linux/macOS:** el `maze.txt` tenía saltos de línea de Windows. Fuera de Windows el `\r` quedaba como un carácter más: la primera línea vacía se volvía una fila y la salida del borde derecho no se detectaba (el ratón pasaba por encima sin verla). Ahora se quitan los `\r` siempre.
-- **Salidas en matriz irregular:** antes solo se buscaban en la primera y última fila y columna. Ahora una salida es cualquier celda libre con un vecino fuera de la cuadrícula, lo que incluye los huecos de filas más cortas.
-- **Fuga de memoria:** `alternativas = Stack<Punto>()` copiaba la lista sin regla de tres, perdiendo los nodos anteriores en cada paso (y cualquier copia real de una pila habría liberado memoria dos veces). La lista ahora tiene constructor de copia, asignación y `clear()`, y `alternativas` es local a cada paso.
-- **`List::erase`** aceptaba `pos == count` (acceso a un nodo inexistente) y borrar en una lista vacía rompía el programa. Ahora lanza `std::out_of_range`; `Stack::pop/top` en una pila vacía lanzan `std::underflow_error`.
-- **Tokens duplicados:** si el ratón empezaba en una intersección se apilaban dos tokens. Se simplificó: siempre se apila uno por intersección.
-- **Organización:** `punto.cpp` se incluía con `#include` desde tres archivos y no tenía guardas; ahora es `punto.h`. Las plantillas quedaron en sus headers, así que ya no hace falta instanciarlas a mano para cada tipo.
-- **Uso:** coordenadas visibles en el dibujo, validación de la entrada con mensajes claros (pared, fuera de rango), elegir archivo, camino final y estadísticas, colores en Windows y Linux.
-
-## Autores
-
-<!-- Completa con los nombres y códigos de quienes hicieron el laboratorio. -->
-- 
-- 
-
-Universidad de los Llanos, Ingeniería de Sistemas.
+.
