@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laberinto con pilas</title>
+<meta name="description" content="Visualizador del algoritmo de backtracking con pila para resolver un laberinto de matriz irregular.">
+<style>
+  :root {
+    --papel: #f5f1e8;
+    --papel-2: #fbf9f4;
+    --linea: #e4ddcd;
+    --tinta: #1d2433;
+    --tinta-suave: #5b6274;
+    --pared: #2b3245;
+    --pared-borde: #20263a;
+    --libre: #fffdf8;
+    --camino: #f2b632;
+    --camino-suave: #fbe3a4;
+    --retroceso: #e76f51;
+    --retroceso-suave: #f7cfc4;
+    --salida: #2a9d8f;
+    --salida-suave: #c9ebe6;
+    --raton: #6d3b8c;
+    --token: #6d3b8c;
+    --radio: 14px;
+    --sombra: 0 1px 0 rgba(29,36,51,.04), 0 8px 24px -12px rgba(29,36,51,.18);
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --celda: 28px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: var(--sans);
+    color: var(--tinta);
+    background-color: var(--papel);
+    background-image:
+      linear-gradient(var(--linea) 1px, transparent 1px),
+      linear-gradient(90deg, var(--linea) 1px, transparent 1px);
+    background-size: 24px 24px;
+    min-height: 100vh;
+  }
+  .envoltura { max-width: 1240px; margin: 0 auto; padding: 32px 24px 48px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(30px, 4vw, 44px); letter-spacing: -.01em; margin: 0; line-height: 1.05; }
+  h1 span { color: var(--camino); text-shadow: 0 1px 0 var(--pared); }
+  .subtitulo { margin: 8px 0 0; color: var(--tinta-suave); max-width: 60ch; line-height: 1.5; }
+  .etiqueta { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--tinta-suave); }
+
+  .rejilla { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  @media (max-width: 960px) { .rejilla { grid-template-columns: minmax(0, 1fr); } .envoltura { padding: 24px 14px 40px; } }
+
+  .tarjeta { background: var(--papel-2); border: 1px solid var(--linea); border-radius: var(--radio); box-shadow: var(--sombra); }
+  .tarjeta > .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--linea); }
+  .tarjeta > .cuerpo { padding: 18px; }
+
+  .barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  select, button, input[type=range] { font: inherit; }
+  select {
+    appearance: none; background: var(--libre) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%235b6274'/%3E%3C/svg%3E") no-repeat right 12px center;
+    border: 1px solid var(--linea); border-radius: 10px; padding: 8px 32px 8px 12px; color: var(--tinta); cursor: pointer;
+  }
+  button {
+    display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--linea); background: var(--libre); color: var(--tinta);
+    padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 550; transition: transform .08s ease, background .15s ease, border-color .15s ease;
+  }
+  button:hover { border-color: #cfc5ae; background: #fff; }
+  button:active { transform: translateY(1px); }
+  button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--raton); outline-offset: 2px; }
+  button.primario { background: var(--pared); color: #fff; border-color: var(--pared-borde); }
+  button.primario:hover { background: #363e56; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .tecla { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .55; }
+
+  /* Tablero */
+  .tablero-zona { overflow-x: auto; padding: 6px 2px 2px; }
+  .tablero { display: grid; gap: 2px; width: max-content; margin: 0 auto; user-select: none; }
+  .regla { font-family: var(--mono); font-size: 10px; color: var(--tinta-suave); display: grid; place-items: center; height: var(--celda); width: var(--celda); }
+  .celda {
+    width: var(--celda); height: var(--celda); border-radius: 5px; display: grid; place-items: center; position: relative;
+    font-family: var(--mono); font-size: calc(var(--celda) * .42); font-weight: 700; line-height: 1;
+    transition: background-color .18s ease, box-shadow .18s ease;
+  }
+  .celda.exterior { background: transparent; }
+  .celda.pared { background: var(--pared); box-shadow: inset 0 -2px 0 var(--pared-borde); }
+  .celda.libre { background: var(--libre); box-shadow: inset 0 0 0 1px var(--linea); cursor: pointer; }
+  .celda.libre:hover { box-shadow: inset 0 0 0 2px var(--raton); }
+  .celda.salida { background: var(--salida-suave); box-shadow: inset 0 0 0 1px var(--salida); }
+  .celda.salida::after { content: ""; width: 34%; height: 34%; border-radius: 50%; background: var(--salida); opacity: .7; }
+  .celda.camino { background: var(--camino-suave); color: #7a5300; box-shadow: inset 0 0 0 1px var(--camino); }
+  .celda.retroceso { background: var(--retroceso-suave); color: #8c2f19; box-shadow: none; }
+  .celda.ruta { background: var(--camino); color: var(--tinta); box-shadow: inset 0 0 0 1px #d39a1a; }
+  .celda.camino::after, .celda.retroceso::after, .celda.ruta::after { content: none; }
+  .celda.entrada { outline: 2px dashed var(--raton); outline-offset: -3px; }
+  .celda.raton { background: var(--raton) !important; color: #fff; box-shadow: 0 0 0 3px rgba(109,59,140,.25) !important; z-index: 1; }
+  .celda.raton::after { content: none; }
+  .celda.raton svg { width: 72%; height: 72%; }
+  .celda.raton .visitas { display: none; }
+
+  .estado { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--libre); border: 1px solid var(--linea); font-size: 15px; min-height: 46px; display: flex; align-items: center; gap: 10px; }
+  .estado .punto-color { width: 10px; height: 10px; border-radius: 50%; background: var(--tinta-suave); flex: none; }
+  .estado.ok .punto-color { background: var(--salida); }
+  .estado.mal .punto-color { background: var(--retroceso); }
+  .estado.activo .punto-color { background: var(--camino); }
+
+  .controles { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+  .velocidad { display: flex; align-items: center; gap: 10px; margin-left: auto; color: var(--tinta-suave); font-size: 14px; }
+  .velocidad output { font-family: var(--mono); font-size: 12px; min-width: 70px; }
+  input[type=range] { accent-color: var(--raton); width: 140px; }
+
+  .leyenda { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; font-size: 13px; color: var(--tinta-suave); }
+  .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+  .muestra { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+
+  /* Panel lateral */
+  .lateral { display: grid; gap: 20px; }
+  .metricas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .metrica { background: var(--libre); border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; }
+  .metrica b { display: block; font-family: var(--serif); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .metrica small { color: var(--tinta-suave); font-size: 12px; }
+
+  .pila { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; }
+  .pila li {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 13px;
+    padding: 6px 10px; border-radius: 8px; background: var(--libre); border: 1px solid var(--linea);
+    animation: entra .18s ease;
+  }
+  .pila li.token { background: #efe6f4; border-color: #d6c3e2; color: var(--token); }
+  .pila li.tope { border-color: var(--raton); box-shadow: inset 3px 0 0 var(--raton); }
+  .pila li .marca { font-family: var(--sans); font-size: 11px; color: var(--tinta-suave); }
+  .pila .vacia { color: var(--tinta-suave); font-family: var(--sans); font-style: italic; justify-content: center; }
+  @keyframes entra { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+  .bitacora { list-style: none; margin: 0; padding: 0; font-size: 13px; max-height: 220px; overflow: auto; display: grid; gap: 2px; }
+  .bitacora li { padding: 5px 0; border-bottom: 1px dashed var(--linea); color: var(--tinta-suave); }
+  .bitacora li:first-child { color: var(--tinta); }
+  .bitacora li em { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--tinta); }
+
+  details.editor { margin-top: 16px; border-top: 1px solid var(--linea); padding-top: 14px; }
+  details.editor summary { cursor: pointer; font-weight: 600; }
+  textarea {
+    width: 100%; min-height: 220px; margin-top: 10px; font-family: var(--mono); font-size: 14px; line-height: 1.25;
+    border: 1px solid var(--linea); border-radius: 10px; padding: 12px; background: var(--libre); color: var(--tinta); resize: vertical; white-space: pre; tab-size: 1;
+  }
+  .ayuda { font-size: 13px; color: var(--tinta-suave); line-height: 1.5; }
+  .error { color: #b23a1f; font-size: 14px; margin-top: 8px; min-height: 1.2em; }
+
+  footer { margin-top: 28px; color: var(--tinta-suave); font-size: 13px; line-height: 1.6; }
+  footer code { font-family: var(--mono); font-size: 12px; background: var(--libre); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--linea); }
+</style>
+</head>
+<body>
+<div class="envoltura">
+  <header>
+    <div>
+      <div class="etiqueta">Estructuras de datos / Laboratorio 4</div>
+      <h1>Laberinto con <span>pilas</span></h1>
+      <p class="subtitulo">Un ratón busca la salida con <strong>backtracking</strong>: guarda su camino en una pila construida sobre una lista enlazada y, en cada intersección, apila un token de decisión para saber a dónde volver.</p>
+    </div>
+  </header>
+
+  <div class="rejilla">
+    <section class="tarjeta" aria-label="Laberinto">
+      <div class="cabecera">
+        <div class="barra">
+          <label class="etiqueta" for="ejemplo">Laberinto</label>
+          <select id="ejemplo"></select>
+        </div>
+        <span class="etiqueta" id="dimensiones"></span>
+      </div>
+      <div class="cuerpo">
+        <div class="tablero-zona"><div class="tablero" id="tablero" role="grid" aria-label="Cuadrícula del laberinto"></div></div>
+
+        <div class="estado" id="estado" role="status" aria-live="polite"><span class="punto-color"></span><span id="estado-texto"></span></div>
+
+        <div class="controles">
+          <button class="primario" id="btn-play" title="Espacio"><span id="play-texto">Resolver</span> <span class="tecla">Espacio</span></button>
+          <button id="btn-paso" title="Flecha derecha">Un paso <span class="tecla">→</span></button>
+          <button id="btn-reiniciar" title="R">Reiniciar <span class="tecla">R</span></button>
+          <div class="velocidad">
+            <label for="vel">Velocidad</label>
+            <input type="range" id="vel" min="0" max="100" value="62">
+            <output id="vel-texto" for="vel"></output>
+          </div>
+        </div>
+
+        <div class="leyenda" aria-label="Leyenda">
+          <span><i class="muestra" style="background:var(--raton)"></i>Ratón</span>
+          <span><i class="muestra" style="background:var(--camino-suave);box-shadow:inset 0 0 0 1px var(--camino)"></i>Camino actual (en la pila)</span>
+          <span><i class="muestra" style="background:var(--retroceso-suave)"></i>Retroceso</span>
+          <span><i class="muestra" style="background:var(--salida-suave);box-shadow:inset 0 0 0 1px var(--salida)"></i>Salida</span>
+          <span><i class="muestra" style="background:var(--camino)"></i>Ruta final</span>
+          <span>2..9 = visitas a una intersección</span>
+        </div>
+
+        <details class="editor" id="editor">
+          <summary>Editar o pegar tu propio laberinto</summary>
+          <p class="ayuda">Espacio o <code>.</code> es libre, cualquier otro carácter es pared. Las filas pueden tener distinto largo: una celda libre que toca el exterior (borde o hueco de una fila más corta) es una salida.</p>
+          <textarea id="texto" spellcheck="false" aria-label="Texto del laberinto"></textarea>
+          <div class="barra" style="margin-top:10px">
+            <button class="primario" id="btn-aplicar">Aplicar</button>
+            <span class="error" id="error"></span>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <aside class="lateral">
+      <section class="tarjeta" aria-label="Métricas">
+        <div class="cabecera"><span class="etiqueta">Recorrido</span></div>
+        <div class="cuerpo metricas">
+          <div class="metrica"><b id="m-pasos">0</b><small>pasos</small></div>
+          <div class="metrica"><b id="m-retro">0</b><small>retrocesos</small></div>
+          <div class="metrica"><b id="m-inter">0</b><small>intersecciones</small></div>
+          <div class="metrica"><b id="m-pila">0</b><small>tamaño de la pila</small></div>
+        </div>
+      </section>
+
+      <section class="tarjeta" aria-label="Pila">
+        <div class="cabecera"><span class="etiqueta">Pila visitados</span><span class="etiqueta">tope arriba</span></div>
+        <div class="cuerpo"><ul class="pila" id="pila"></ul></div>
+      </section>
+
+      <section class="tarjeta" aria-label="Bitácora">
+        <div class="cabecera"><span class="etiqueta">Bitácora</span></div>
+        <div class="cuerpo"><ol class="bitacora" id="bitacora"></ol></div>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    Esta página es una versión web del programa en C++ del repositorio (<code>src/</code>): usa el mismo algoritmo y las mismas estructuras (nodo, lista enlazada y pila) portadas a JavaScript. Atajos: <code>Espacio</code> resolver o pausar, <code>→</code> un paso, <code>R</code> reiniciar. Haz clic en cualquier celda libre para mover la entrada.
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* ========= Estructuras de datos (mismas que list.h y stack.h) ========= */
+
+class Nodo {
+  constructor(dato) { this.dato = dato; this.siguiente = null; }
+}
+
+class Lista {
+  constructor() { this.inicio = null; this.cantidad = 0; }
+  insert(pos, valor) {
+    if (pos < 0 || pos > this.cantidad) throw new RangeError("posición fuera de rango");
+    const nuevo = new Nodo(valor);
+    if (pos === 0) { nuevo.siguiente = this.inicio; this.inicio = nuevo; }
+    else { const ant = this.nodoEn(pos - 1); nuevo.siguiente = ant.siguiente; ant.siguiente = nuevo; }
+    this.cantidad++;
+  }
+  erase(pos) {
+    if (pos < 0 || pos >= this.cantidad) throw new RangeError("posición fuera de rango");
+    if (pos === 0) this.inicio = this.inicio.siguiente;
+    else { const ant = this.nodoEn(pos - 1); ant.siguiente = ant.siguiente.siguiente; }
+    this.cantidad--;
+  }
+  get(pos) {
+    if (pos < 0 || pos >= this.cantidad) throw new RangeError("posición fuera de rango");
+    return this.nodoEn(pos).dato;
+  }
+  nodoEn(pos) { let n = this.inicio; for (let i = 0; i < pos; i++) n = n.siguiente; return n; }
+  size() { return this.cantidad; }
+  forEach(f) { for (let n = this.inicio; n; n = n.siguiente) f(n.dato); }
+}
+
+class Pila {
+  constructor() { this.lista = new Lista(); }
+  push(v) { this.lista.insert(0, v); }
+  pop() { if (this.empty()) throw new Error("pila vacía"); this.lista.erase(0); }
+  top() { if (this.empty()) throw new Error("pila vacía"); return this.lista.get(0); }
+  size() { return this.lista.size(); }
+  empty() { return this.lista.size() === 0; }
+  forEach(f) { this.lista.forEach(f); }
+}
+
+const TOKEN = Object.freeze({ fila: -1, columna: -1 });
+const igual = (a, b) => a.fila === b.fila && a.columna === b.columna;
+const txt = p => `(${p.fila}, ${p.columna})`;
+
+/* ========= Laberinto (laberinto.cpp) ========= */
+
+const LIBRE = " ", CAMINO = "O", RETROCESO = "-";
+
+class Laberinto {
+  cargarTexto(texto) {
+    let lineas = texto.split("\n").map(l => l.replace(/\r$/, "").replace(/\./g, LIBRE));
+    while (lineas.length && lineas[0] === "") lineas.shift();
+    while (lineas.length && lineas[lineas.length - 1] === "") lineas.pop();
+    if (!lineas.length) throw new Error("El laberinto está vacío.");
+    const vacia = lineas.findIndex(l => l === "");
+    if (vacia >= 0) throw new Error(`Hay una línea vacía en medio del laberinto (fila ${vacia}).`);
+    const ancho = Math.max(...lineas.map(l => l.length));
+    if (lineas.length < 3 || ancho < 3) throw new Error("El laberinto debe medir al menos 3x3.");
+    this.original = lineas;
+    this.columnas = ancho;
+    this.reiniciar();
+    this.detectarSalidas();
+  }
+  reiniciar() {
+    this.celdas = this.original.map(l => l.split(""));
+    this.visitas = this.original.map(() => new Array(this.columnas).fill(0));
+  }
+  get filas() { return this.original.length; }
+  anchoFila(f) { return f >= 0 && f < this.filas ? this.original[f].length : 0; }
+  dentro(p) { return p.fila >= 0 && p.fila < this.filas && p.columna >= 0 && p.columna < this.anchoFila(p.fila); }
+  esLibre(p) { return this.dentro(p) && this.celdas[p.fila][p.columna] === LIBRE; }
+  esPared(p) { return this.dentro(p) && this.original[p.fila][p.columna] !== LIBRE; }
+  esSalida(p) { return this.salidas.some(s => igual(s, p)); }
+  celda(p) { return this.celdas[p.fila][p.columna]; }
+  marcar(p, m) { this.celdas[p.fila][p.columna] = m; }
+  contarVisita(p) { this.visitas[p.fila][p.columna]++; }
+  // Una salida es una celda libre con algún vecino fuera de la cuadrícula.
+  detectarSalidas() {
+    this.salidas = [];
+    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (let f = 0; f < this.filas; f++)
+      for (let c = 0; c < this.anchoFila(f); c++) {
+        if (this.original[f][c] !== LIBRE) continue;
+        if (dirs.some(([df, dc]) => !this.dentro({ fila: f + df, columna: c + dc }))) this.salidas.push({ fila: f, columna: c });
+      }
+  }
+}
+
+/* ========= Solucionador (solucionador.cpp) ========= */
+
+class Solucionador {
+  constructor(lab, entrada) {
+    this.lab = lab; this.entrada = entrada; this.posicion = entrada;
+    this.visitados = new Pila();
+    this.estado = "curso"; this.retrocediendo = false;
+    this.pasos = 0; this.retrocesos = 0; this.intersecciones = 0;
+    if (!lab.esLibre(entrada)) { this.estado = "atrapado"; return; }
+    this.visitados.push(entrada);
+  }
+  get terminado() { return this.estado !== "curso"; }
+
+  paso() {
+    if (this.estado === "encontrada") return { evento: "salida", punto: this.posicion };
+    if (this.estado === "atrapado") return { evento: "atrapado", punto: this.posicion };
+
+    if (this.retrocediendo) {
+      const celda = this.visitados.top();
+      this.desapilarCelda(); this.retrocesos++;
+      return { evento: this.estado === "atrapado" ? "atrapado" : "retrocede", punto: celda };
+    }
+
+    const actual = this.visitados.top();
+    this.posicion = actual; this.pasos++;
+    this.lab.contarVisita(actual);
+    this.lab.marcar(actual, CAMINO);
+
+    if (this.lab.esSalida(actual)) { this.estado = "encontrada"; return { evento: "salida", punto: actual }; }
+
+    const vecinos = [
+      { fila: actual.fila - 1, columna: actual.columna },
+      { fila: actual.fila + 1, columna: actual.columna },
+      { fila: actual.fila, columna: actual.columna - 1 },
+      { fila: actual.fila, columna: actual.columna + 1 },
+    ];
+    const alternativas = new Pila();
+    for (const v of vecinos) if (this.lab.esLibre(v)) alternativas.push(v);
+
+    if (alternativas.empty()) {
+      this.desapilarCelda(); this.retrocesos++;
+      return { evento: this.estado === "atrapado" ? "atrapado" : "callejon", punto: actual };
+    }
+    let evento = "avanza";
+    if (alternativas.size() > 1) { this.visitados.push(TOKEN); this.intersecciones++; evento = "interseccion"; }
+    this.visitados.push(alternativas.top());
+    return { evento, punto: actual, opciones: alternativas.size() };
+  }
+
+  desapilarCelda() {
+    const celda = this.visitados.top();
+    this.visitados.pop();
+    this.lab.marcar(celda, RETROCESO);
+    if (this.visitados.empty()) { this.estado = "atrapado"; this.retrocediendo = false; return; }
+    if (igual(this.visitados.top(), TOKEN)) { this.visitados.pop(); this.retrocediendo = false; }
+    else this.retrocediendo = true;
+    this.posicion = this.visitados.top();
+  }
+
+  camino() {
+    const r = [];
+    this.visitados.forEach(p => { if (!igual(p, TOKEN)) r.push(p); });
+    r.reverse();
+    if (r.length && this.lab.celda(r[r.length - 1]) !== CAMINO) r.pop();
+    return r;
+  }
+}
+
+/* ========= Ejemplos (mismos archivos de mazes/) ========= */
+
+const EJEMPLOS = [
+  { nombre: "Original del laboratorio (maze.txt)", entrada: { fila: 8, columna: 1 }, filas: [
+    "###### ###############",
+    "#   #   ## ##        #",
+    "#  #   #    ##########",
+    "# #    ##  #### ### ##",
+    "# #   # # ##         ",
+    "#          ##  ##  # #",
+    "##### # #      ##  # #",
+    "##### ###  # #  ##   #",
+    "#          # #  # #  #",
+    "##### #  # # #     # #",
+    "####### ##############"] },
+  { nombre: "Matriz irregular (irregular.txt)", entrada: { fila: 1, columna: 1 }, filas: [
+    "###############",
+    "#     #       #",
+    "# ### # ##### #",
+    "#   #   #   # #",
+    "### ##### # # #",
+    "#       # #   #",
+    "# ##### # #####",
+    "#     #   #",
+    "##### ### # ###",
+    "#       #     #",
+    "# ##### #######",
+    "#     #",
+    "#######"] },
+  { nombre: "Varias salidas (varias_salidas.txt)", entrada: { fila: 5, columna: 7 }, filas: [
+    "#### ########",
+    "#    #      #",
+    "# ## # #### #",
+    "  #  #    #  ",
+    "# # ##### # #",
+    "#   #     # #",
+    "### # ##### #",
+    "#     #     #",
+    "###### ######"] },
+  { nombre: "Sin salida alcanzable (atrapado.txt)", entrada: { fila: 1, columna: 1 }, filas: [
+    "############",
+    "#    #      ",
+    "# ## # #### ",
+    "#  # #    # ",
+    "## # #### # ",
+    "#    #      ",
+    "############"] },
+];
+
+/* ========= Interfaz ========= */
+
+const $ = id => document.getElementById(id);
+const tablero = $("tablero");
+const RATON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="7" r="4" fill="#e9d7f2"/><circle cx="17" cy="7" r="4" fill="#e9d7f2"/><ellipse cx="12" cy="14" rx="7.5" ry="7" fill="#fff"/><circle cx="9.3" cy="13" r="1.2" fill="#1d2433"/><circle cx="14.7" cy="13" r="1.2" fill="#1d2433"/><circle cx="12" cy="16.6" r="1.4" fill="#e76f51"/></svg>';
+
+let lab = new Laberinto();
+let entrada = null;
+let sol = null;
+let celdasDOM = [];
+let temporizador = null;
+let reproduciendo = false;
+
+function demora() {
+  // 0..100 en el control se traduce a 700..15 ms por paso (escala exponencial).
+  const v = Number($("vel").value);
+  return Math.round(700 * Math.pow(15 / 700, v / 100));
+}
+function actualizarVelocidad() { $("vel-texto").value = `${demora()} ms/paso`; }
+
+function estado(texto, tipo = "") {
+  $("estado").className = "estado " + tipo;
+  $("estado-texto").innerHTML = texto;
+}
+
+function registrar(html) {
+  const li = document.createElement("li");
+  li.innerHTML = html;
+  const b = $("bitacora");
+  b.prepend(li);
+  while (b.children.length > 80) b.lastChild.remove();
+}
+
+function construirTablero() {
+  const ancho = lab.columnas;
+  const disponible = Math.min(tablero.parentElement.clientWidth || 760, 900) - 8;
+  const tam = Math.max(14, Math.min(34, Math.floor(disponible / (ancho + 1)) - 2));
+  document.documentElement.style.setProperty("--celda", tam + "px");
+  tablero.style.gridTemplateColumns = `repeat(${ancho + 1}, var(--celda))`;
+  tablero.innerHTML = "";
+  celdasDOM = [];
+
+  tablero.append(Object.assign(document.createElement("div"), { className: "regla" }));
+  for (let c = 0; c < ancho; c++)
+    tablero.append(Object.assign(document.createElement("div"), { className: "regla", textContent: c }));
+
+  for (let f = 0; f < lab.filas; f++) {
+    tablero.append(Object.assign(document.createElement("div"), { className: "regla", textContent: f }));
+    const fila = [];
+    for (let c = 0; c < ancho; c++) {
+      const d = document.createElement("div");
+      d.className = "celda";
+      d.dataset.f = f; d.dataset.c = c;
+      d.setAttribute("role", "gridcell");
+      tablero.append(d);
+      fila.push(d);
+    }
+    celdasDOM.push(fila);
+  }
+  $("dimensiones").textContent = `${lab.filas} × ${lab.columnas}  /  ${lab.salidas.length} salida${lab.salidas.length === 1 ? "" : "s"}`;
+}
+
+function pintar(final = false) {
+  const ruta = final && sol && sol.estado === "encontrada" ? sol.camino() : [];
+  const enRuta = new Set(ruta.map(p => p.fila + "," + p.columna));
+  const raton = sol && sol.estado !== "atrapado" ? sol.posicion : null;
+
+  for (let f = 0; f < lab.filas; f++) {
+    for (let c = 0; c < lab.columnas; c++) {
+      const d = celdasDOM[f][c];
+      const p = { fila: f, columna: c };
+      let clase = "celda", contenido = "";
+      if (!lab.dentro(p)) clase += " exterior";
+      else if (lab.esPared(p)) clase += " pared";
+      else {
+        const m = lab.celda(p), v = lab.visitas[f][c];
+        if (enRuta.has(f + "," + c)) clase += " ruta";
+        else if (m === CAMINO) clase += " camino";
+        else if (m === RETROCESO) clase += " retroceso";
+        else clase += lab.esSalida(p) ? " libre salida" : " libre";
+        if (v > 1) contenido = `<span class="visitas">${v > 9 ? "+" : v}</span>`;
+        if (entrada && igual(p, entrada)) clase += " entrada";
+        if (raton && igual(p, raton)) { clase += " raton"; contenido = RATON_SVG; }
+      }
+      d.className = clase;
+      d.innerHTML = contenido;
+      d.title = lab.dentro(p) ? txt(p) + (lab.esSalida(p) ? " salida" : "") : "";
+    }
+  }
+
+  $("m-pasos").textContent = sol ? sol.pasos : 0;
+  $("m-retro").textContent = sol ? sol.retrocesos : 0;
+  $("m-inter").textContent = sol ? sol.intersecciones : 0;
+  $("m-pila").textContent = sol ? sol.visitados.size() : 0;
+  pintarPila();
+}
+
+function pintarPila() {
+  const ul = $("pila");
+  ul.innerHTML = "";
+  if (!sol || sol.visitados.empty()) {
+    ul.innerHTML = '<li class="vacia">vacía</li>';
+    return;
+  }
+  let i = 0;
+  const limite = 60;
+  sol.visitados.forEach(p => {
+    if (i < limite) {
+      const li = document.createElement("li");
+      const esToken = igual(p, TOKEN);
+      li.className = (esToken ? "token" : "") + (i === 0 ? " tope" : "");
+      li.innerHTML = esToken
+        ? `<span>T</span><span class="marca">token de decisión</span>`
+        : `<span>${txt(p)}</span><span class="marca">${i === 0 ? "tope" : ""}</span>`;
+      ul.append(li);
+    }
+    i++;
+  });
+  if (i > limite) ul.insertAdjacentHTML("beforeend", `<li class="vacia">+${i - limite} más abajo</li>`);
+}
+
+function nuevoIntento() {
+  pausar();
+  lab.reiniciar();
+  sol = entrada ? new Solucionador(lab, entrada) : null;
+  $("bitacora").innerHTML = "";
+  if (!entrada) estado("Haz clic en una celda libre para colocar al ratón.");
+  else if (lab.esSalida(entrada)) estado(`La entrada ${txt(entrada)} ya es una salida: el ratón tiene su queso sin moverse. Prueba con otra celda.`, "ok");
+  else estado(`Ratón listo en <b>${txt(entrada)}</b>. Pulsa Resolver o avanza paso a paso.`);
+  actualizarBotones();
+  pintar();
+}
+
+function describir(r) {
+  const p = `<em>${txt(r.punto)}</em>`;
+  switch (r.evento) {
+    case "avanza": return `Avanza por ${p}`;
+    case "interseccion": return `Intersección en ${p} con ${r.opciones} caminos: apila token`;
+    case "callejon": return `Callejón sin salida en ${p}, retrocede`;
+    case "retrocede": return `Desapila ${p}`;
+    case "salida": return `Salida encontrada en ${p}`;
+    case "atrapado": return `La pila quedó vacía`;
+  }
+}
+
+function darPaso() {
+  if (!sol || sol.terminado) return false;
+  const r = sol.paso();
+  registrar(describir(r));
+  if (sol.estado === "encontrada") {
+    const largo = sol.camino().length;
+    estado(`¡El ratón encontró la salida en <b>${txt(sol.posicion)}</b>! Camino de ${largo} celdas, ${sol.pasos} pasos y ${sol.retrocesos} retrocesos.`, "ok");
+    pintar(true);
+  } else if (sol.estado === "atrapado") {
+    estado("No hay camino a una salida: la pila quedó vacía y el ratón está atrapado.", "mal");
+    pintar();
+  } else {
+    estado(describir(r), "activo");
+    pintar();
+  }
+  actualizarBotones();
+  return !sol.terminado;
+}
+
+function bucle() {
+  if (!reproduciendo) return;
+  if (darPaso()) temporizador = setTimeout(bucle, demora());
+  else pausar();
+}
+
+function reproducir() {
+  if (!sol) { estado("Primero haz clic en una celda libre para colocar al ratón."); return; }
+  if (sol.terminado) nuevoIntento();
+  if (!sol || sol.terminado) return;
+  reproduciendo = true;
+  actualizarBotones();
+  bucle();
+}
+
+function pausar() {
+  reproduciendo = false;
+  clearTimeout(temporizador);
+  actualizarBotones();
+}
+
+function actualizarBotones() {
+  const terminado = !sol || sol.terminado;
+  $("play-texto").textContent = reproduciendo ? "Pausar" : (sol && sol.terminado ? "Repetir" : (sol && sol.pasos ? "Continuar" : "Resolver"));
+  $("btn-paso").disabled = terminado || reproduciendo;
+}
+
+function cargar(texto, entradaSugerida) {
+  const nuevo = new Laberinto();
+  nuevo.cargarTexto(texto);
+  lab = nuevo;
+  entrada = entradaSugerida && lab.dentro(entradaSugerida) && !lab.esPared(entradaSugerida) ? entradaSugerida : null;
+  $("texto").value = lab.original.join("\n");
+  construirTablero();
+  nuevoIntento();
+}
+
+/* Eventos */
+EJEMPLOS.forEach((e, i) => $("ejemplo").append(new Option(e.nombre, i)));
+$("ejemplo").addEventListener("change", e => {
+  const ej = EJEMPLOS[e.target.value];
+  cargar(ej.filas.join("\n"), ej.entrada);
+  $("error").textContent = "";
+});
+
+tablero.addEventListener("click", e => {
+  const d = e.target.closest(".celda");
+  if (!d) return;
+  const p = { fila: +d.dataset.f, columna: +d.dataset.c };
+  if (!lab.dentro(p)) return;
+  if (lab.esPared(p)) { estado(`${txt(p)} es una pared. Elige una celda libre.`, "mal"); return; }
+  entrada = p;
+  nuevoIntento();
+});
+
+$("btn-play").addEventListener("click", () => reproduciendo ? pausar() : reproducir());
+$("btn-paso").addEventListener("click", () => { pausar(); darPaso(); });
+$("btn-reiniciar").addEventListener("click", nuevoIntento);
+$("vel").addEventListener("input", actualizarVelocidad);
+$("btn-aplicar").addEventListener("click", () => {
+  try {
+    cargar($("texto").value, entrada);
+    $("ejemplo").selectedIndex = -1;
+    $("error").textContent = "";
+  } catch (err) {
+    $("error").textContent = err.message;
+  }
+});
+
+document.addEventListener("keydown", e => {
+  if (e.target.matches("textarea, input, select")) return;
+  if (e.code === "Space") { e.preventDefault(); reproduciendo ? pausar() : reproducir(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); pausar(); darPaso(); }
+  else if (e.key === "r" || e.key === "R") nuevoIntento();
+});
+
+let redimension;
+window.addEventListener("resize", () => {
+  clearTimeout(redimension);
+  redimension = setTimeout(() => { construirTablero(); pintar(sol && sol.estado === "encontrada"); }, 150);
+});
+
+actualizarVelocidad();
+cargar(EJEMPLOS[0].filas.join("\n"), EJEMPLOS[0].entrada);
+</script>
+</body>
+</html>

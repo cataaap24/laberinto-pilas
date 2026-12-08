@@ -1,0 +1,17 @@
+# Compilacion
+build/
+cmake-build-*/
+out/
+*.o
+*.obj
+*.exe
+*.out
+laberinto
+pruebas
+
+# Editores
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
